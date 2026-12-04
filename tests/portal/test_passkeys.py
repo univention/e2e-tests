@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-FileCopyrightText: 2026 Univention GmbH
+
+"""
+End-to-end tests for the passkey registration from the portal and the passkey login.
+
+Requires CI values configuration:
+    nubusKeycloakBootstrap:
+      bootstrap:
+        passkeys:
+          enabled: true
+    nubusStackDataUms:
+      templateContext:
+        passkeyRegistrationActivated: true
+"""
+
+import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from umspages.portal.home_page.logged_in import HomePageLoggedIn
+from umspages.portal.login_page import LoginPage
+
+pytestmark = [
+    pytest.mark.portal,
+    pytest.mark.development_environment,
+    pytest.mark.acceptance_environment,
+]
+
+
+def portal_session_username(page: Page) -> str | None:
+    """Return the user of the portal session, to check that a login signed in the expected user."""
+    response = page.request.get("/univention/get/session-info")
+    if not response.ok:
+        return None
+    return response.json()["result"].get("username")
+
+
+def register_passkey_from_portal(page: Page) -> None:
+    """Register a passkey through the portal entry "Register Passkey" of a logged-in user."""
+    home_page = HomePageLoggedIn(page)
+    home_page.reveal_area(home_page.right_side_menu, home_page.header.hamburger_icon)
+    home_page.right_side_menu.click_entry("User settings")
+    page.once("dialog", lambda dialog: dialog.accept("e2e-tests passkey"))
+    home_page.right_side_menu.click_sub_entry("Register Passkey")
+    expect(page).to_have_url(re.compile(r"execution=webauthn-register-passwordless"))
+    page.wait_for_load_state()
+    page.locator("#registerWebAuthn").click()
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+
+
+def remove_passkeys(page: Page) -> None:
+    for credential in page.context.credentials.get():
+        page.context.credentials.delete(credential["id"])
+
+
+def keycloak_passkey_login(page: Page, credentials: list[dict]) -> None:
+    """Sign in to the portal with the button "Sign in with Passkey" of the Keycloak login page."""
+    # with the passkey, the passkey autofill would sign in before the button is clicked, so add it after the page is loaded
+    remove_passkeys(page)
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    button = page.locator("#authenticateWebAuthnButton")
+    expect(button, 'button "Sign in with Passkey" not visible').to_be_visible()
+    for credential in credentials:
+        page.context.credentials.create(
+            credential["rpId"],
+            id=credential["id"],
+            user_handle=credential["userHandle"],
+            private_key=credential["privateKey"],
+            public_key=credential["publicKey"],
+        )
+    button.click()
+
+
+def test_passkey_login(page: Page, user, user_password):
+    page.context.credentials.install()
+    username = user.properties["username"]
+
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    LoginPage(page).login(username, user_password)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
+    register_passkey_from_portal(page)
+    credentials = page.context.credentials.get()
+    assert len(credentials) == 1
+
+    page.context.clear_cookies()
+    keycloak_passkey_login(page, credentials)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
+
+    page.context.clear_cookies()
+    # the passkey autofill would sign in with a stored passkey before the password is entered, so remove the passkey
+    remove_passkeys(page)
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    LoginPage(page).login(username, user_password)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
