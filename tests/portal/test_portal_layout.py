@@ -90,7 +90,13 @@ class TestPortalLayout:
             "Certificates": ["Root certificate", "Certificate revocation list"],
             "Change Language": ["Deutsch", "English"],
             "Help": ["Univention Forum (Help)", "Feedback", "Univention Blog", "Univention Website"],
-            "User settings": ["Change your password", "Protect your account", "My Profile", "2FA Selfservice"],
+            "User settings": [
+                "Change your password",
+                "Register Passkey",
+                "Protect your account",
+                "My Profile",
+                "2FA Selfservice",
+            ],
         }
 
         for section, items in expected_sidebar.items():
@@ -153,7 +159,13 @@ class TestPortalLayout:
             assert extra_tiles == set()
 
         expected_sidebar = {
-            "User settings": ["Change your password", "Protect your account", "My Profile", "2FA Selfservice"],
+            "User settings": [
+                "Change your password",
+                "Register Passkey",
+                "Protect your account",
+                "My Profile",
+                "2FA Selfservice",
+            ],
             "Certificates": ["Root certificate", "Certificate revocation list"],
             "Change Language": ["Deutsch", "English"],
             "Help": ["Univention Forum (Help)", "Feedback", "Univention Blog", "Univention Website"],
