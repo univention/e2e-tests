@@ -15,6 +15,7 @@ Requires CI values configuration:
 """
 
 import re
+from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -73,6 +74,12 @@ def keycloak_passkey_login(page: Page, credentials: list[dict]) -> None:
     button.click()
 
 
+def keycloak_error_message(page: Page) -> str:
+    error = page.locator("#kc-error-message .pf-c-alert__title")
+    expect(error, "Keycloak error page not visible").to_be_visible()
+    return error.inner_text()
+
+
 def test_passkey_login(page: Page, user, user_password):
     page.context.credentials.install()
     username = user.properties["username"]
@@ -97,3 +104,58 @@ def test_passkey_login(page: Page, user, user_password):
     LoginPage(page).login(username, user_password)
     page.wait_for_url(re.compile(r"/univention/portal/"))
     assert portal_session_username(page) == username
+
+
+def test_passkey_login_fails_for_rejected_accounts(
+    page: Page, user, user_password, wait_for_ldap_secondaries_to_catch_up, subtests
+):
+    page.context.credentials.install()
+    username = user.properties["username"]
+
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    LoginPage(page).login(username, user_password)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
+    register_passkey_from_portal(page)
+    credentials = page.context.credentials.get()
+    assert len(credentials) == 1
+
+    account_states = [
+        ("disabled", {"disabled": True}, {"disabled": False}, "The account is disabled."),
+        (
+            "expired",
+            {"userexpiry": (date.today() - timedelta(days=1)).isoformat()},
+            {"userexpiry": None},
+            "The account has expired.",
+        ),
+        ("locked", {"locked": True}, {"locked": False}, "The account is locked."),
+    ]
+    for account_state, change, reset, message in account_states:
+        with subtests.test(msg=account_state):
+            user.reload()
+            user.properties.update(change)
+            user.save()
+            wait_for_ldap_secondaries_to_catch_up()
+            try:
+                page.context.clear_cookies()
+                keycloak_passkey_login(page, credentials)
+                assert keycloak_error_message(page) == message
+            finally:
+                user.reload()
+                user.properties.update(reset)
+                user.save()
+                wait_for_ldap_secondaries_to_catch_up()
+
+    with subtests.test(msg="deleted"):
+        user.delete()
+        wait_for_ldap_secondaries_to_catch_up()
+        page.context.clear_cookies()
+        error = page.get_by_text("Unknown user authenticated by the Passkey.")
+        try:
+            keycloak_passkey_login(page, credentials)
+            expect(error).to_be_visible()
+        finally:
+            # the passkey autofill of the login page answers with the passkey again, so remove it to stop repeated logins
+            remove_passkeys(page)
+        page.wait_for_load_state("networkidle")
+        expect(error).to_be_visible()

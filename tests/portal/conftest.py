@@ -45,6 +45,7 @@ from e2e.decorators import BetterRetryError
 from umspages.portal.home_page.logged_in import HomePageLoggedIn
 from umspages.portal.home_page.logged_out import HomePageLoggedOut
 from umspages.portal.login_page import LoginPage
+from univention.admin.rest.client import NotFound
 
 logger = logging.getLogger(__name__)
 
@@ -240,7 +241,8 @@ def user(udm, faker, email_domain, external_email_domain, user_password, wait_fo
     """
     A regular user.
 
-    The user will be created for the test case and removed after the test case.
+    The user will be created for the test case and removed after the test case,
+    unless the test case removed it itself.
 
     The password is available in the fixture ``user_password``.
     """
@@ -264,7 +266,10 @@ def user(udm, faker, email_domain, external_email_domain, user_password, wait_fo
     wait_for_ldap_secondaries_to_catch_up()
     yield test_user
 
-    test_user.reload()
+    try:
+        test_user.reload()
+    except NotFound:
+        return
     test_user.delete()
 
 
