@@ -21,7 +21,7 @@ import pytest
 from playwright.sync_api import Page, expect
 
 from umspages.portal.home_page.logged_in import HomePageLoggedIn
-from umspages.portal.login_page import LoginPage
+from umspages.portal.login_page import LoginPage, TotpSetup
 
 pytestmark = [
     pytest.mark.portal,
@@ -159,3 +159,35 @@ def test_passkey_login_fails_for_rejected_accounts(
             remove_passkeys(page)
         page.wait_for_load_state("networkidle")
         expect(error).to_be_visible()
+
+
+def test_passkey_login_with_2fa_activated(
+    page: Page, user, user_password, ldap_base_dn, wait_for_ldap_secondaries_to_catch_up
+):
+    page.context.credentials.install()
+    username = user.properties["username"]
+    user.properties["groups"].append(f"cn=2FA Users,cn=groups,{ldap_base_dn}")
+    user.save()
+    wait_for_ldap_secondaries_to_catch_up()
+    totp_setup = TotpSetup(secret=None)
+
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    LoginPage(page).login(username, user_password, totp_setup)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
+    register_passkey_from_portal(page)
+    credentials = page.context.credentials.get()
+    assert len(credentials) == 1
+
+    page.context.clear_cookies()
+    # the passkey autofill would sign in with a stored passkey before the password is entered, so remove the passkey
+    remove_passkeys(page)
+    LoginPage(page).navigate_oidc(cookies_accepted=True)
+    LoginPage(page).login(username, user_password, totp_setup)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
+
+    page.context.clear_cookies()
+    keycloak_passkey_login(page, credentials)
+    page.wait_for_url(re.compile(r"/univention/portal/"))
+    assert portal_session_username(page) == username
