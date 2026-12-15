@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 4
 requires-python = ">=3.12, <4"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -763,6 +763,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/43/ac/96bd5464e3edbc61595d0d69989f5d9969ae411866427b2500a8e5b812c0/ldap3-2.9.1.tar.gz", hash = "sha256:f3e7fc4718e3f09dda568b57100095e0ce58633bcabbed8667ce3f8fbaa4229f", size = 398830, upload-time = "2021-07-18T06:34:21.786Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/4e/f6/71d6ec9f18da0b2201287ce9db6afb1a1f637dedb3f0703409558981c723/ldap3-2.9.1-py2.py3-none-any.whl", hash = "sha256:5869596fc4948797020d3f03b7939da938778a0f9e2009f7a072ccf92b8e8d70", size = 432192, upload-time = "2021-07-18T06:34:12.905Z" },
+]
+
+[[package]]
+name = "ldif"
+version = "4.3.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/45/44/ff8d2308cc40d47d40daed73e3ad6d7fa536cd7c159888904541e3feacff/ldif-4.3.0.tar.gz", hash = "sha256:7758f5fa11deea9ab7574d88ce61afd7ed635f32792924cb5e75ca408648768c", size = 10420, upload-time = "2025-09-18T11:02:41.777Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a8/3f/31149c06c2a5c6ded74cc3909b8799fb38de9af0d5570758a3fff3a99020/ldif-4.3.0-py3-none-any.whl", hash = "sha256:90ab5001b2587fde6573c1fc3f9659fa12d1ab24f0bdb39d7dee4a26e8bda2be", size = 7054, upload-time = "2025-09-18T11:02:40.604Z" },
 ]
 
 [[package]]
@@ -1657,6 +1666,7 @@ dependencies = [
     { name = "faker" },
     { name = "kubernetes" },
     { name = "ldap3" },
+    { name = "ldif" },
     { name = "minio" },
     { name = "nubus-provisioning-consumer" },
     { name = "pdbpp" },
@@ -1680,6 +1690,7 @@ requires-dist = [
     { name = "faker" },
     { name = "kubernetes" },
     { name = "ldap3" },
+    { name = "ldif" },
     { name = "minio" },
     { name = "nubus-provisioning-consumer", git = "https://git.knut.univention.de/univention/dev/projects/provisioning.git?subdirectory=src&rev=9e72e27d39b63ff4b6dd7c3551f65d6e3e0cc817" },
     { name = "pdbpp" },
