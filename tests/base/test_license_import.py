@@ -55,14 +55,14 @@ pytestmark = [
 ]
 
 
-def parse_license_ldif_entry(ldif_data: str) -> tuple[str, dict[str, set[str]]]:
+def parse_license_ldif_entry(ldif_data: bytes) -> tuple[str, dict[str, set[str]]]:
     """Parse a single LDIF entry into its DN and its attributes, keyed by lowercased name."""
-    entries = list(ldif.ldif_parse(io.StringIO(ldif_data)))
-    assert entries, "The license given to the import job contains no LDIF entries."
-    entry = entries[0]
-    dn = entry.get("dn")
+    parser = ldif.LDIFParser(io.BytesIO(ldif_data), encoding=None)
+    entries = list(parser.parse())
+    assert len(entries) == 1, "The license given to the import job must contain exactly one LDIF entry."
+    dn, entry = entries[0]
     assert dn, "The license given to the import job has no dn."
-    return dn, {k.lower(): set(v) for k, v in entry.items() if k.lower() != "dn"}
+    return dn, {k.lower(): {val.decode("UTF-8", "replace") for val in vals} for k, vals in entry.items()}
 
 
 def mask(value: str, visible: int = 6) -> str:
@@ -70,7 +70,7 @@ def mask(value: str, visible: int = 6) -> str:
     return f"{value[:visible]}***"
 
 
-def supplied_license(k8s, release_name) -> str:
+def supplied_license(k8s, release_name) -> bytes:
     """Return the LDIF of the license given to the import job."""
     secret_name = add_release_prefix("license-import", release_name)
     try:
@@ -82,7 +82,7 @@ def supplied_license(k8s, release_name) -> str:
                 pytest.fail(f"{message} LICENSE_IMPORT_REQUIRED is set, so the deployment has to import a license.")
             pytest.skip(message)
         raise
-    return b64decode(secret.data["license"]).decode()
+    return b64decode(secret.data["license"])
 
 
 def test_supplied_license_is_loaded_into_ldap(k8s, release_name, ldap_primary, ldap_base_dn):
@@ -94,7 +94,9 @@ def test_supplied_license_is_loaded_into_ldap(k8s, release_name, ldap_primary, l
         loaded_raw = ldap_primary.get_entry(license_dn, list(expected))
     except ldap3.core.exceptions.LDAPNoSuchObjectResult:
         pytest.fail(f"No license object {license_dn} in LDAP, the license import did not succeed")
-    loaded = {name: {value.decode() for value in values} for name, values in loaded_raw.items()}
+    loaded = {
+        name.lower(): {value.decode("UTF-8", "replace") for value in values} for name, values in loaded_raw.items()
+    }
 
     # The default license carries a different key ID. If it is still in LDAP, the
     # import did not replace it, even when other attributes happen to match.
